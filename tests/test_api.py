@@ -87,3 +87,14 @@ def test_healthz_and_security_headers(client):
     r = client.get('/healthz')
     assert r.status_code == 200
     assert r.headers['X-Frame-Options'] == 'DENY'
+
+
+def test_stats(logged_in, modem):
+    before = logged_in.get('/api/v1/stats').get_json()
+    logged_in.post('/api/v1/sms/send', json={'message': 'ok'})
+    modem.mode = 'modem_error'
+    logged_in.post('/api/v1/sms/send', json={'message': 'kaputt'})
+    after = logged_in.get('/api/v1/stats').get_json()
+    assert after['sent_24h'] == before['sent_24h'] + 1
+    assert after['failed_24h'] == before['failed_24h'] + 1
+    assert after['last_sent_at']
