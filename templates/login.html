@@ -13,12 +13,13 @@
             <i class="fa-solid fa-tower-cell text-4xl text-indigo-500 mb-2"></i>
             <h1 class="text-xl font-bold">Huawei SMS Gateway</h1>
             <p class="text-xs text-slate-400">Bitte mit Admin-Passwort anmelden</p>
+            <p class="text-[11px] text-slate-500 mt-1">Erster Start: Das Initialpasswort steht im Container-Log (<code>docker logs</code>).</p>
         </div>
 
         <form onsubmit="doLogin(event)">
             <div class="mb-4">
                 <label class="block text-xs text-slate-400 mb-1">Passwort</label>
-                <input type="password" id="login-pass" required placeholder="Standard: admin" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-indigo-500 focus:outline-none text-sm">
+                <input type="password" id="login-pass" required placeholder="Passwort" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-indigo-500 focus:outline-none text-sm">
             </div>
             <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 rounded-lg transition-colors text-sm">Anmelden</button>
         </form>
@@ -42,7 +43,9 @@
                 window.location.href = '/';
             } else {
                 errDiv.classList.remove('hidden');
-                errDiv.innerText = "Falsches Passwort!";
+                errDiv.innerText = res.status === 429
+                    ? "Zu viele Fehlversuche. Bitte später erneut versuchen."
+                    : "Falsches Passwort!";
             }
         }
     </script>

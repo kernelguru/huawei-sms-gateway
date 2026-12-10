@@ -1,14 +1,19 @@
-version: '3.8'
-
 services:
   huawei-sms-gateway:
+    image: ghcr.io/kernelguru/huawei-sms-gateway:latest
     build: .
     container_name: huawei_sms_gateway
     restart: unless-stopped
     environment:
       - TZ=Europe/Berlin
+      # Optional: Zugangsdaten fuer den ersten Start vorgeben (sonst zufaellig, siehe "docker logs")
+      # - WEB_PASSWORD=bitte-aendern
+      # - API_KEY=bitte-aendern
+      # Optional: hinter einem Reverse Proxy mit HTTPS
+      # - TRUST_PROXY=true
+      # - SESSION_COOKIE_SECURE=true
     ports:
       - "5000:5000"   # Webinterface, REST API & Webhook
-      - "1025:1025"   # Async SMTP Server
+      - "1025:1025"   # SMTP-Server
     volumes:
-      - ./data:/app/data   # SQLite Datenbank persistent speichern
+      - ./data:/app/data   # SQLite-Datenbank persistent speichern
