@@ -1,383 +1,314 @@
 <!DOCTYPE html>
-<html lang="de" class="dark">
+<html lang="de">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Huawei 5G CPE Gateway</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <title>Huawei SMS Gateway - Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f172a; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+        .card { background-color: #1e293b; border: 1px solid #334155; border-radius: 12px; }
+        .card-header { background-color: #1e293b; border-bottom: 1px solid #334155; font-weight: 600; }
+        .form-control, .form-select { background-color: #0f172a; border: 1px solid #334155; color: #f8fafc; }
+        .form-control:focus, .form-select:focus { background-color: #0f172a; color: #f8fafc; border-color: #3b82f6; box-shadow: 0 0 0 0.25rem rgba(59,130,246,0.25); }
+        .table { color: #f8fafc; }
+        .table-striped>tbody>tr:nth-of-type(odd)>* { background-color: rgba(255, 255, 255, 0.02); color: #f8fafc; }
+        pre { background-color: #0f172a; border: 1px solid #334155; color: #38bdf8; padding: 12px; border-radius: 8px; font-size: 0.85rem; }
+        
+        /* Custom Tab Styling */
+        .nav-tabs { border-bottom: 1px solid #334155; }
+        .nav-tabs .nav-link { color: #94a3b8; border: none; cursor: pointer; background: transparent; }
+        .nav-tabs .nav-link.active { background-color: #0f172a; color: #38bdf8; border-bottom: 2px solid #38bdf8; font-weight: bold; }
+        .tab-content .tab-pane { display: none; }
+        .tab-content .tab-pane.active { display: block; }
+        .err-detail { color: #f87171; font-size: 0.78rem; display: block; margin-top: 2px; }
+    </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen">
-    <div class="max-w-6xl mx-auto p-6">
+<body class="py-4">
+    <div class="container" style="max-width: 1100px;">
         
         <!-- Header -->
-        <header class="flex flex-wrap justify-between items-center mb-8 border-b border-slate-800 pb-4 gap-4">
-            <div class="flex items-center gap-3">
-                <i class="fa-solid fa-tower-cell text-3xl text-indigo-500"></i>
-                <div>
-                    <h1 class="text-2xl font-bold">Huawei 5G CPE Gateway</h1>
-                    <p class="text-sm text-slate-400">Modell H153-381 Control Center</p>
-                </div>
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="d-flex align-items-center gap-3">
+                <i class="fa-solid fa-tower-cell text-primary fs-2"></i>
+                <h3 class="m-0 font-weight-bold">Huawei SMS Gateway</h3>
             </div>
+            <a href="/logout" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-right-from-bracket me-1"></i> Abmelden</a>
+        </div>
+
+        <div class="row g-4">
             
-            <div class="flex items-center gap-4">
-                <div id="status-card" class="bg-slate-800 px-4 py-2 rounded-lg border border-slate-700 flex items-center gap-3">
-                    <div class="w-3 h-3 rounded-full bg-yellow-500 animate-pulse" id="status-dot"></div>
-                    <div>
-                        <div class="text-xs text-slate-400">Modem Status</div>
-                        <div class="text-sm font-semibold" id="status-text">Pruefe Verbindung...</div>
+            <!-- Linke Spalte: SMS Senden & Einstellungen -->
+            <div class="col-md-6">
+                
+                <!-- Senden Formular -->
+                <div class="card mb-4">
+                    <div class="card-header text-primary d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-paper-plane"></i> SMS Versenden
                     </div>
-                </div>
-                <a href="/logout" class="bg-slate-800 hover:bg-slate-700 p-2.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white transition-colors" title="Abmelden">
-                    <i class="fa-solid fa-right-from-bracket"></i>
-                </a>
-            </div>
-        </header>
-
-        <!-- Extended Modem Info Cards -->
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 text-center">
-                <div class="text-xs text-slate-400">Provider & Netz</div>
-                <div class="text-sm font-bold text-indigo-400 mt-1" id="info-provider">-</div>
-            </div>
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 text-center">
-                <div class="text-xs text-slate-400">Band / Cell ID</div>
-                <div class="text-sm font-bold text-sky-400 mt-1" id="info-band">-</div>
-            </div>
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 text-center">
-                <div class="text-xs text-slate-400">Carrier Aggregation</div>
-                <div class="text-sm font-bold text-purple-400 mt-1" id="info-ca">-</div>
-            </div>
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 text-center">
-                <div class="text-xs text-slate-400">Signal (RSRP)</div>
-                <div class="text-sm font-bold text-emerald-400 mt-1" id="info-rsrp">-</div>
-            </div>
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 text-center">
-                <div class="text-xs text-slate-400">Qualitaet (SINR)</div>
-                <div class="text-sm font-bold text-amber-400 mt-1" id="info-sinr">-</div>
-            </div>
-        </div>
-
-        <!-- Live Signal Graph -->
-        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-xl mb-8">
-            <h2 class="text-md font-semibold mb-3 flex items-center gap-2">
-                <i class="fa-solid fa-chart-line text-indigo-400"></i> Live Signal-Verlauf
-            </h2>
-            <div class="h-56 w-full">
-                <canvas id="signalChart"></canvas>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
-            <!-- SMS Form & Settings -->
-            <div class="space-y-6">
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl">
-                    <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
-                        <i class="fa-solid fa-paper-plane text-indigo-400"></i> SMS Verschicken
-                    </h2>
-                    <form onsubmit="sendSMS(event)">
-                        <div class="mb-4">
-                            <label class="block text-xs text-slate-400 mb-1">Empfaenger (Leer lassen = Standardnummer)</label>
-                            <input type="text" id="sms-phone" placeholder="+491701234567" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-indigo-500 focus:outline-none">
-                        </div>
-                        <div class="mb-4">
-                            <label class="block text-xs text-slate-400 mb-1">Nachricht</label>
-                            <textarea id="sms-message" required rows="3" placeholder="Deine SMS Nachricht..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white focus:border-indigo-500 focus:outline-none"></textarea>
-                        </div>
-                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2 rounded-lg transition-colors">SMS Abschicken</button>
-                    </form>
-                    <div id="sms-feedback" class="mt-3 text-xs hidden p-2 rounded"></div>
-                </div>
-
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl">
-                    <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
-                        <i class="fa-solid fa-sliders text-indigo-400"></i> Konfiguration
-                    </h2>
-                    <form onsubmit="saveSettings(event)">
-                        <div class="mb-3">
-                            <label class="block text-xs text-slate-400 mb-1">Router IP / URL</label>
-                            <input type="text" id="cfg-url" required class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
-                        </div>
-                        <div class="grid grid-cols-2 gap-2 mb-3">
-                            <div>
-                                <label class="block text-xs text-slate-400 mb-1">Admin User</label>
-                                <input type="text" id="cfg-user" required class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                    <div class="card-body">
+                        <form id="smsForm">
+                            <div class="mb-3">
+                                <label class="form-label text-muted small">Empfänger (Optional, sonst Standardrufnummer)</label>
+                                <input type="text" id="phone" class="form-control" placeholder="+491701234567">
                             </div>
-                            <div>
-                                <label class="block text-xs text-slate-400 mb-1">Router Passwort</label>
-                                <input type="password" id="cfg-pass" placeholder="Unveraendert" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <div class="mb-3">
+                                <label class="form-label text-muted small">Nachricht</label>
+                                <textarea id="message" class="form-control" rows="3" placeholder="Geben Sie Ihre Nachricht ein..." required></textarea>
                             </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="block text-xs text-slate-400 mb-1">Neues Web-UI Passwort</label>
-                            <input type="password" id="cfg-webpass" placeholder="Unveraendert lassen" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
-                        </div>
-                        <div class="mb-3">
-                            <label class="block text-xs text-slate-400 mb-1">Standard-Zielrufnummer (Fallback)</label>
-                            <input type="text" id="cfg-default-phone" placeholder="+491701234567" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
-                        </div>
-                        <div class="mb-4">
-                            <label class="block text-xs text-slate-400 mb-1">API Key (fuer externe Aufrufe)</label>
-                            <input type="text" id="cfg-apikey" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm font-mono">
-                        </div>
-                        <button type="submit" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-medium py-2 rounded transition-colors text-sm">Einstellungen Speichern</button>
-                    </form>
-                    <div id="cfg-feedback" class="mt-3 text-xs hidden p-2 rounded"></div>
+                            <button type="submit" class="btn btn-primary w-100"><i class="fa-solid fa-paper-plane me-1"></i> Jetzt Senden</button>
+                        </form>
+                        <div id="statusMsg" class="mt-3"></div>
+                    </div>
                 </div>
+
+                <!-- Router & System Einstellungen -->
+                <div class="card mb-4">
+                    <div class="card-header text-warning d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-sliders"></i> Einstellungen (Router & Auth)
+                    </div>
+                    <div class="card-body">
+                        <form id="settingsForm">
+                            <div class="mb-2">
+                                <label class="form-label text-muted small">Router URL</label>
+                                <input type="text" id="cfg_router_url" class="form-control form-control-sm" placeholder="http://192.168.8.1">
+                            </div>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="form-label text-muted small">Router Benutzer</label>
+                                    <input type="text" id="cfg_router_user" class="form-control form-control-sm" placeholder="admin">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label text-muted small">Router Passwort</label>
+                                    <input type="password" id="cfg_router_password" class="form-control form-control-sm" placeholder="••••••••">
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label text-muted small">Standard-Zielrufnummer</label>
+                                <input type="text" id="cfg_default_phone" class="form-control form-control-sm" placeholder="+491701234567">
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-6">
+                                    <label class="form-label text-muted small">API-Key</label>
+                                    <input type="text" id="cfg_api_key" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label text-muted small">Web-Passwort</label>
+                                    <input type="password" id="cfg_web_password" class="form-control form-control-sm" placeholder="Neues Passwort">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-outline-warning btn-sm w-100"><i class="fa-solid fa-floppy-disk me-1"></i> Einstellungen Speichern</button>
+                        </form>
+                        <div id="settingsStatusMsg" class="mt-2"></div>
+                    </div>
+                </div>
+
             </div>
 
-            <!-- Logs & Schnittstellen Doku -->
-            <div class="lg:col-span-2 space-y-6">
-                <!-- SMS Logbuch -->
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl">
-                    <div class="flex justify-between items-center mb-4">
-                        <h2 class="text-lg font-semibold flex items-center gap-2">
-                            <i class="fa-solid fa-list-check text-indigo-400"></i> SMS Aktivitaetslogbuch
-                        </h2>
-                        <button onclick="loadLogs()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded">
-                            <i class="fa-solid fa-rotate"></i>
-                        </button>
+            <!-- Rechte Spalte: Anleitungen & Logbuch -->
+            <div class="col-md-6">
+                
+                <!-- Anleitungen Tabs -->
+                <div class="card mb-4">
+                    <div class="card-header text-info d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-book"></i> Anleitungen & Schnittstellen
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-sm">
-                            <thead class="bg-slate-900/50 text-slate-400 border-b border-slate-700">
-                                <tr>
-                                    <th class="p-2">Zeit</th>
-                                    <th class="p-2">Empfaenger</th>
-                                    <th class="p-2">Nachricht</th>
-                                    <th class="p-2">Quelle</th>
-                                    <th class="p-2">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody id="log-body" class="divide-y divide-slate-700/50"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- API, Webhook & SMTP Doku (AKTUALISIERT) -->
-                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-xl space-y-4">
-                    <h2 class="text-md font-semibold flex items-center gap-2 border-b border-slate-700 pb-2">
-                        <i class="fa-solid fa-book text-indigo-400"></i> Schnittstellen & API Dokumentation
-                    </h2>
-                    
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <!-- REST API -->
-                        <div class="bg-slate-900 p-3 rounded border border-slate-700">
-                            <h3 class="font-semibold text-xs text-indigo-400 mb-1 flex items-center gap-1">
-                                <i class="fa-solid fa-code"></i> REST API (Auth)
-                            </h3>
-                            <p class="text-[11px] text-slate-400 mb-1">POST `/api/v1/sms/send`</p>
-                            <code class="block bg-slate-950 p-2 rounded text-[10px] text-green-400 font-mono overflow-x-auto">
-                                Header: X-API-Key: KEY<br>
-                                Body: {"to": "+4917...", "message": "Text"}
-                            </code>
-                            <p class="text-[10px] text-slate-500 mt-1">Gesperrt ohne X-API-Key Header oder URL-Parameter.</p>
-                        </div>
-
-                        <!-- WEBHOOK (Uptime Kuma) -->
-                        <div class="bg-slate-900 p-3 rounded border border-slate-700">
-                            <h3 class="font-semibold text-xs text-indigo-400 mb-1 flex items-center gap-1">
-                                <i class="fa-solid fa-bolt"></i> Webhook (Uptime Kuma)
-                            </h3>
-                            <p class="text-[11px] text-slate-400 mb-1">POST `/api/v1/webhook`</p>
-                            <code class="block bg-slate-950 p-2 rounded text-[10px] text-amber-400 font-mono overflow-x-auto">
-                                URL: /api/v1/webhook?api_key=KEY<br>
-                                Body: {"msg": "Server DOWN"}
-                            </code>
-                            <p class="text-[10px] text-slate-500 mt-1">Verwendet Fallback-Nummer, falls "to" nicht angegeben ist.</p>
-                        </div>
-
-                        <!-- SMTP SERVER -->
-                        <div class="bg-slate-900 p-3 rounded border border-slate-700">
-                            <h3 class="font-semibold text-xs text-indigo-400 mb-1 flex items-center gap-1">
-                                <i class="fa-solid fa-envelope"></i> SMTP Server (Auth)
-                            </h3>
-                            <p class="text-[11px] text-slate-400 mb-1">Port 1025 (SMTP-AUTH)</p>
-                            <code class="block bg-slate-950 p-2 rounded text-[10px] text-sky-400 font-mono overflow-x-auto">
-                                User: admin<br>
-                                Pass: API-Key / Web-Pass<br>
-                                An: +49170...@sms.local
-                            </code>
-                            <p class="text-[10px] text-slate-500 mt-1">E-Mails ohne Auth werden mit Error 535 verworfen.</p>
+                    <div class="card-body">
+                        <ul class="nav nav-tabs mb-3" id="guideTabs">
+                            <li class="nav-item"><button class="nav-link active" onclick="switchTab(event, 'webhookTab')">WebAPI / Webhook</button></li>
+                            <li class="nav-item"><button class="nav-link" onclick="switchTab(event, 'smtpTab')">SMTP Server</button></li>
+                            <li class="nav-item"><button class="nav-link" onclick="switchTab(event, 'appriseTab')">Apprise</button></li>
+                            <li class="nav-item"><button class="nav-link" onclick="switchTab(event, 'curlTab')">cURL / JSON</button></li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane active" id="webhookTab">
+                                <p class="small text-muted mb-1">Universeller Webhook für Uptime Kuma, Beszel & Co.:</p>
+                                <pre>HTTP POST http://SERVER_IP:5000/api/v1/webhook?api_key=DEIN_KEY</pre>
+                            </div>
+                            <div class="tab-pane" id="smtpTab">
+                                <p class="small text-muted mb-1">Integrierter SMTP-Server für E-Mail-Alarmierung:</p>
+                                <pre>Host: SERVER_IP | Port: 1025
+Benutzer: [Beliebig] | Passwort: API_KEY
+Empfänger: +491701234567@sms.local</pre>
+                            </div>
+                            <div class="tab-pane" id="appriseTab">
+                                <p class="small text-muted mb-1">Noti-Service URL für Apprise:</p>
+                                <pre>json://SERVER_IP:5000/api/v1/webhook?api_key=DEIN_KEY</pre>
+                            </div>
+                            <div class="tab-pane" id="curlTab">
+                                <p class="small text-muted mb-1">Direkter Aufruf via cURL mit JSON-Body:</p>
+                                <pre>curl -X POST "http://SERVER_IP:5000/api/v1/webhook?api_key=KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Alert","message":"Achtung Systemfehler"}'</pre>
+                            </div>
                         </div>
                     </div>
                 </div>
+
+                <!-- Logbuch -->
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="text-light"><i class="fa-solid fa-list-check me-2"></i>Aktivitäts-Logbuch (Top 20)</span>
+                        <button onclick="loadLogs()" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-rotate me-1"></i> Refresh</button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                            <table class="table table-striped mb-0 small">
+                                <thead>
+                                    <tr>
+                                        <th>Zeit</th>
+                                        <th>Quelle</th>
+                                        <th>Empfänger</th>
+                                        <th>Nachricht & Fehler</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logsTable">
+                                    <tr><td colspan="5" class="text-center py-4 text-muted">Lade Logbuch...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
             </div>
 
         </div>
+
     </div>
 
     <script>
-        let signalChart;
-
-        function initChart() {
-            const ctx = document.getElementById('signalChart').getContext('2d');
-            signalChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: [],
-                    datasets: [
-                        {
-                            label: 'RSRP (dBm)',
-                            borderColor: '#10b981',
-                            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                            data: [],
-                            yAxisID: 'y'
-                        },
-                        {
-                            label: 'SINR (dB)',
-                            borderColor: '#f59e0b',
-                            backgroundColor: 'rgba(245, 158, 11, 0.1)',
-                            data: [],
-                            yAxisID: 'y1'
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        x: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
-                        y: { position: 'left', title: { display: true, text: 'RSRP (dBm)', color: '#10b981' }, grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
-                        y1: { position: 'right', title: { display: true, text: 'SINR (dB)', color: '#f59e0b' }, grid: { drawOnChartArea: false }, ticks: { color: '#94a3b8' } }
-                    },
-                    plugins: { legend: { labels: { color: '#f8fafc' } } }
-                }
-            });
+        // Sichere Tab-Umschaltung
+        function switchTab(evt, tabId) {
+            evt.preventDefault();
+            
+            // Alle Tabs deaktivieren
+            const links = document.querySelectorAll('#guideTabs .nav-link');
+            links.forEach(l => l.classList.remove('active'));
+            
+            // Alle Inhalte ausblenden
+            const panes = document.querySelectorAll('.tab-content .tab-pane');
+            panes.forEach(p => p.classList.remove('active'));
+            
+            // Gewählten Tab aktivieren
+            evt.currentTarget.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
         }
 
-        async function updateChart() {
-            try {
-                const res = await fetch('/api/v1/modem/history');
-                if (res.status === 401) { window.location.href = '/login'; return; }
-                const history = await res.json();
-                signalChart.data.labels = history.map(h => h.timestamp.split(' ')[1] || h.timestamp);
-                signalChart.data.datasets[0].data = history.map(h => h.rsrp);
-                signalChart.data.datasets[1].data = history.map(h => h.sinr);
-                signalChart.update();
-            } catch (e) {}
-        }
+        // SMS Senden Formular
+        document.getElementById('smsForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const phone = document.getElementById('phone').value;
+            const message = document.getElementById('message').value;
+            const statusDiv = document.getElementById('statusMsg');
 
-        async function fetchModemStatus() {
-            try {
-                const res = await fetch('/api/v1/modem/status');
-                if (res.status === 401) { window.location.href = '/login'; return; }
-                const d = await res.json();
-                const dot = document.getElementById('status-dot');
-                const text = document.getElementById('status-text');
+            statusDiv.innerHTML = '<div class="alert alert-info py-2 small">Sende SMS über Modem...</div>';
 
-                if (d.online) {
-                    dot.className = "w-3 h-3 rounded-full bg-emerald-500";
-                    text.innerText = "Verbunden";
-                    document.getElementById('info-provider').innerText = `${d.provider} (${d.network_type})`;
-                    document.getElementById('info-band').innerText = `${d.band} (Cell: ${d.cell_id})`;
-                    document.getElementById('info-ca').innerText = d.carrier_aggregation ? "Aktiv (4G+/5G+)" : "Inaktiv";
-                    document.getElementById('info-rsrp').innerText = (typeof d.rsrp === 'number') ? `${d.rsrp} dBm` : d.rsrp;
-                    document.getElementById('info-sinr').innerText = (typeof d.sinr === 'number') ? `${d.sinr} dB` : d.sinr;
+            try {
+                const res = await fetch('/api/v1/sms/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ to: phone, message: message })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    statusDiv.innerHTML = '<div class="alert alert-success py-2 small">SMS erfolgreich gesendet!</div>';
+                    document.getElementById('message').value = '';
+                    loadLogs();
                 } else {
-                    dot.className = "w-3 h-3 rounded-full bg-red-500";
-                    text.innerText = "Router nicht erreichbar";
+                    statusDiv.innerHTML = `<div class="alert alert-danger py-2 small">Fehler: ${data.message}</div>`;
+                    loadLogs();
                 }
-            } catch (e) {}
-        }
+            } catch (err) {
+                statusDiv.innerHTML = '<div class="alert alert-danger py-2 small">Netzwerkfehler beim Senden.</div>';
+            }
+        });
 
+        // Einstellungen Laden & Speichern
         async function loadSettings() {
-            const res = await fetch('/api/v1/settings');
-            if (res.status === 401) { window.location.href = '/login'; return; }
-            const d = await res.json();
-            document.getElementById('cfg-url').value = d.router_url || '';
-            document.getElementById('cfg-user').value = d.router_user || '';
-            document.getElementById('cfg-default-phone').value = d.default_phone || '';
-            document.getElementById('cfg-apikey').value = d.api_key || '';
+            try {
+                const res = await fetch('/api/v1/settings');
+                if (res.ok) {
+                    const data = await res.json();
+                    document.getElementById('cfg_router_url').value = data.router_url || '';
+                    document.getElementById('cfg_router_user').value = data.router_user || '';
+                    document.getElementById('cfg_default_phone').value = data.default_phone || '';
+                    document.getElementById('cfg_api_key').value = data.api_key || '';
+                }
+            } catch (err) {
+                console.error("Fehler beim Laden der Einstellungen", err);
+            }
         }
 
-        async function saveSettings(e) {
+        document.getElementById('settingsForm').addEventListener('submit', async (e) => {
             e.preventDefault();
+            const statusDiv = document.getElementById('settingsStatusMsg');
+            
             const payload = {
-                router_url: document.getElementById('cfg-url').value,
-                router_user: document.getElementById('cfg-user').value,
-                default_phone: document.getElementById('cfg-default-phone').value,
-                api_key: document.getElementById('cfg-apikey').value,
+                router_url: document.getElementById('cfg_router_url').value,
+                router_user: document.getElementById('cfg_router_user').value,
+                default_phone: document.getElementById('cfg_default_phone').value,
+                api_key: document.getElementById('cfg_api_key').value
             };
-            const pass = document.getElementById('cfg-pass').value;
-            const webpass = document.getElementById('cfg-webpass').value;
-            if (pass) payload.router_password = pass;
-            if (webpass) payload.web_password = webpass;
+            
+            const pwd = document.getElementById('cfg_router_password').value;
+            if (pwd) payload.router_password = pwd;
 
-            const res = await fetch('/api/v1/settings', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify(payload)
-            });
-            const fb = document.getElementById('cfg-feedback');
-            fb.classList.remove('hidden');
-            if(res.ok) {
-                fb.className = "mt-3 text-xs p-2 rounded bg-emerald-500/20 text-emerald-300";
-                fb.innerText = "Einstellungen gespeichert!";
-                document.getElementById('cfg-webpass').value = '';
-                fetchModemStatus();
-            } else {
-                fb.className = "mt-3 text-xs p-2 rounded bg-red-500/20 text-red-300";
-                fb.innerText = "Fehler beim Speichern";
+            const webPwd = document.getElementById('cfg_web_password').value;
+            if (webPwd) payload.web_password = webPwd;
+
+            try {
+                const res = await fetch('/api/v1/settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    statusDiv.innerHTML = '<div class="alert alert-success py-1 small">Einstellungen erfolgreich gespeichert!</div>';
+                    document.getElementById('cfg_router_password').value = '';
+                    document.getElementById('cfg_web_password').value = '';
+                } else {
+                    statusDiv.innerHTML = '<div class="alert alert-danger py-1 small">Fehler beim Speichern.</div>';
+                }
+            } catch (err) {
+                statusDiv.innerHTML = '<div class="alert alert-danger py-1 small">Netzwerkfehler.</div>';
             }
-        }
+        });
 
+        // Logbuch Laden
         async function loadLogs() {
-            const res = await fetch('/api/v1/logs');
-            if (res.status === 401) { window.location.href = '/login'; return; }
-            const logs = await res.json();
-            const tbody = document.getElementById('log-body');
-            tbody.innerHTML = logs.map(l => `
-                <tr class="hover:bg-slate-700/30">
-                    <td class="p-2 text-xs text-slate-400">${l.timestamp}</td>
-                    <td class="p-2 font-mono text-xs">${l.recipient}</td>
-                    <td class="p-2 text-slate-300 max-w-xs truncate" title="${l.message}">${l.message}</td>
-                    <td class="p-2"><span class="text-[10px] bg-slate-700 px-1.5 py-0.5 rounded">${l.source}</span></td>
-                    <td class="p-2">
-                        ${l.status === 'SENT' 
-                            ? '<span class="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded">Gesendet</span>' 
-                            : `<span class="text-[10px] bg-red-500/20 text-red-400 px-1.5 py-0.5 rounded" title="${l.error_details || ''}">Fehler</span>`}
-                    </td>
-                </tr>
-            `).join('');
-        }
+            try {
+                const res = await fetch('/api/v1/logs');
+                const logs = await res.json();
+                const tbody = document.getElementById('logsTable');
+                tbody.innerHTML = '';
+                
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Noch keine Logs vorhanden.</td></tr>';
+                    return;
+                }
 
-        async function sendSMS(e) {
-            e.preventDefault();
-            const phone = document.getElementById('sms-phone').value;
-            const message = document.getElementById('sms-message').value;
-            const fb = document.getElementById('sms-feedback');
-
-            const res = await fetch('/api/v1/sms/send', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ to: phone, message: message })
-            });
-            const d = await res.json();
-            fb.classList.remove('hidden');
-            if (res.ok) {
-                fb.className = "mt-3 text-xs p-2 rounded bg-emerald-500/20 text-emerald-300";
-                fb.innerText = "SMS erfolgreich versendet!";
-                document.getElementById('sms-message').value = '';
-                loadLogs();
-            } else {
-                fb.className = "mt-3 text-xs p-2 rounded bg-red-500/20 text-red-300";
-                fb.innerText = "Fehler: " + d.message;
+                logs.forEach(log => {
+                    const badge = log.status === 'SENT' ? 'bg-success' : 'bg-danger';
+                    const errTxt = log.error_details ? `<span class="err-detail"><i class="fa-solid fa-circle-exclamation me-1"></i>${log.error_details}</span>` : '';
+                    tbody.innerHTML += `
+                        <tr>
+                            <td><small class="text-muted">${log.timestamp}</small></td>
+                            <td><span class="badge bg-secondary">${log.source}</span></td>
+                            <td><code>${log.phone}</code></td>
+                            <td>${log.message}${errTxt}</td>
+                            <td><span class="badge ${badge}">${log.status}</span></td>
+                        </tr>
+                    `;
+                });
+            } catch (err) {
+                console.error("Fehler beim Laden der Logs", err);
             }
         }
 
-        initChart();
         loadSettings();
-        fetchModemStatus();
-        updateChart();
         loadLogs();
-        
-        setInterval(() => {
-            fetchModemStatus();
-            updateChart();
-        }, 15000);
     </script>
 </body>
 </html>

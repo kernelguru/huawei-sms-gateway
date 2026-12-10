@@ -8,10 +8,10 @@ from functools import wraps
 from email import message_from_bytes
 from flask import Flask, request, jsonify, render_template, session, redirect, url_for
 
-from database import init_db, get_settings, save_setting, log_sms, get_logs, save_metric, get_metrics_history
+from database import init_db, get_settings, save_setting, log_sms, get_logs
 from huawei_client import HuaweiGateway
 from aiosmtpd.controller import Controller
-from aiosmtpd.smtp import AuthResult, LoginPassword
+from aiosmtpd.smtp import AuthResult
 
 init_db()
 app = Flask(__name__)
@@ -20,7 +20,6 @@ app.secret_key = os.urandom(24)
 WEB_PORT = 5000
 SMTP_PORT = 1025
 
-# --- AUTH DECORATOR FUER WEB DASHBOARD ---
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
@@ -41,34 +40,94 @@ def dispatch_sms(phone, message, source):
     target_phone = phone if phone else default_phone
     if not target_phone:
         err = "Keine Rufnummer uebergeben und keine Standard-Zielrufnummer konfiguriert."
-        log_sms('UNBEKANNT', message, source, 'FAILED', err)
+        log_sms('UNBEKANNT', message or '[Kein Text]', source, 'FAILED', err)
         return False, err
 
-    success, msg = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
-    log_sms(target_phone, message, source, 'SENT' if success else 'FAILED', None if success else msg)
-    return success, msg
+    try:
+        # 1. Sendeversuch
+        success, msg = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
+        
+        # 2. Automatischer Retry bei Fehlern
+        if not success:
+            time.sleep(3)
+            success, msg = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
 
-# --- BACKGROUND MONITORING THREAD ---
-def signal_poller_thread():
-    while True:
-        try:
-            s = get_settings()
-            if s.get('router_url') and s.get('router_user'):
-                st = HuaweiGateway.get_modem_status(s.get('router_url'), s.get('router_user'), s.get('router_password'))
-                if st.get('online') and isinstance(st.get('rsrp'), int):
-                    save_metric(
-                        rsrp=st.get('rsrp'),
-                        rsrq=st.get('rsrq') if isinstance(st.get('rsrq'), int) else 0,
-                        sinr=st.get('sinr') if isinstance(st.get('sinr'), int) else 0,
-                        rssi=st.get('rssi') if isinstance(st.get('rssi'), int) else 0,
-                        ca_active=st.get('carrier_aggregation'),
-                        band=st.get('band')
-                    )
-        except Exception:
-            pass
-        time.sleep(15)
+        error_detail = None if success else (msg or "Unbekannter Modem-Fehler")
+        log_sms(target_phone, message, source, 'SENT' if success else 'FAILED', error_detail)
+        return success, msg
+    except Exception as e:
+        err_msg = f"Modem Exception: {str(e)}"
+        log_sms(target_phone, message, source, 'FAILED', err_msg)
+        return False, err_msg
 
-# --- LOGIN & LOGOUT ROUTES ---
+def parse_universal_payload(data):
+    if isinstance(data, str):
+        data_str = data.strip()
+        if (data_str.startswith('{') and data_str.endswith('}')) or (data_str.startswith('[') and data_str.endswith(']')):
+            try:
+                parsed = ast.literal_eval(data_str)
+                return parse_universal_payload(parsed)
+            except Exception:
+                pass
+        return data_str, []
+
+    if not isinstance(data, dict):
+        if isinstance(data, list):
+            texts = []
+            for item in data:
+                txt, _ = parse_universal_payload(item)
+                if txt:
+                    texts.append(txt)
+            return " | ".join(texts), []
+        return str(data), []
+
+    # Direct Lookup für Shoutrr/Beszel Wurzel-Felder
+    shoutrr_title = data.get('title') or data.get('subject') or data.get('topic')
+    shoutrr_msg = data.get('message') or data.get('msg') or data.get('text') or data.get('content')
+
+    if shoutrr_msg and isinstance(shoutrr_msg, str) and shoutrr_msg.strip() and shoutrr_msg != '{}':
+        msg_str = shoutrr_msg.strip()
+        if shoutrr_title and isinstance(shoutrr_title, str) and shoutrr_title.strip():
+            title_str = shoutrr_title.strip()
+            if not msg_str.lower().startswith(title_str.lower()):
+                return f"{title_str}: {msg_str}", [title_str]
+        return msg_str, [str(shoutrr_title)] if shoutrr_title else []
+
+    header_keys = ['severity', 'level', 'type', 'source', 'event', 'event_type', 'title', 'subject', 'app', 'system', 'host']
+    body_keys = ['message', 'msg', 'text', 'summary', 'description', 'content', 'payload', 'detail', 'details', 'body', 'value']
+
+    header_parts = []
+    body_text = None
+
+    for hk in header_keys:
+        if hk in data and data[hk] is not None:
+            val = str(data[hk]).strip()
+            if val and val.lower() not in [p.lower() for p in header_parts]:
+                header_parts.append(val)
+
+    for bk in body_keys:
+        if bk in data and data[bk] is not None:
+            txt, sub_headers = parse_universal_payload(data[bk])
+            if txt and txt != '{}':
+                body_text = txt
+                header_parts.extend([sh for sh in sub_headers if sh not in header_parts])
+                break
+
+    if not body_text:
+        non_header_vals = []
+        for k, v in data.items():
+            if k not in header_keys and v is not None:
+                txt, _ = parse_universal_payload(v)
+                if txt and txt != '{}':
+                    non_header_vals.append(txt)
+        if non_header_vals:
+            body_text = " - ".join(non_header_vals)
+
+    if not body_text or body_text == '{}':
+        body_text = "Beszel Notification / Test-Alert empfangen"
+
+    return body_text, header_parts
+
 @app.route('/login', methods=['GET', 'POST'])
 def login_page():
     if request.method == 'POST':
@@ -86,7 +145,6 @@ def logout():
     session.clear()
     return redirect(url_for('login_page'))
 
-# --- PROTECTED WEB DASHBOARD ROUTES ---
 @app.route('/')
 @login_required
 def index():
@@ -111,27 +169,18 @@ def api_settings():
         'api_key': settings.get('api_key')
     }), 200
 
-@app.route('/api/v1/modem/status', methods=['GET'])
-@login_required
-def api_modem_status():
-    s = get_settings()
-    status = HuaweiGateway.get_modem_status(s.get('router_url'), s.get('router_user'), s.get('router_password'))
-    return jsonify(status), 200
-
-@app.route('/api/v1/modem/history', methods=['GET'])
-@login_required
-def api_modem_history():
-    return jsonify(get_metrics_history(60)), 200
-
 @app.route('/api/v1/logs', methods=['GET'])
 @login_required
 def api_logs():
-    return jsonify(get_logs(100)), 200
+    try:
+        logs = get_logs(20)
+        return jsonify(logs), 200
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
 
-# --- REST & WEBHOOK API ---
 @app.route('/api/v1/sms/send', methods=['POST'])
 def api_send_sms():
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     s = get_settings()
     configured_key = s.get('api_key')
     
@@ -140,6 +189,7 @@ def api_send_sms():
     else:
         provided_key = request.headers.get('X-API-Key') or data.get('api_key') or request.args.get('api_key')
         if configured_key and provided_key != configured_key:
+            log_sms('UNBEKANNT', 'Manuelle SMS via API', 'API', 'FAILED', 'Ungültiger oder fehlender API-Key')
             return jsonify({'status': 'error', 'message': 'Ungueltiger oder fehlender API-Key'}), 401
 
     phone = data.get('to')
@@ -147,6 +197,7 @@ def api_send_sms():
     source = 'WEB' if session.get('logged_in') else 'API'
     
     if not message:
+        log_sms(phone or 'UNBEKANNT', '[Leer]', source, 'FAILED', 'Nachrichteninhalt ("message") fehlt')
         return jsonify({'status': 'error', 'message': 'Nachrichteninhalt ("message") fehlt'}), 400
 
     success, msg = dispatch_sms(phone, message, source)
@@ -154,85 +205,98 @@ def api_send_sms():
 
 @app.route('/api/v1/webhook', methods=['POST'])
 def api_webhook():
-    data = request.get_json(force=True, silent=True) or {}
-    s = get_settings()
-    configured_key = s.get('api_key')
+    try:
+        s = get_settings()
+        configured_key = s.get('api_key')
 
-    if configured_key and not session.get('logged_in'):
+        # API-Key Prüfen
         provided_key = (
             request.headers.get('X-API-Key') 
-            or data.get('api_key') 
             or request.args.get('api_key')
         )
-        if provided_key != configured_key:
-            return jsonify({'status': 'error', 'message': 'Ungueltiger oder fehlender API-Key'}), 401
+        
+        # Versuche JSON zu lesen
+        data = request.get_json(force=True, silent=True) or {}
+        if not provided_key and isinstance(data, dict):
+            provided_key = data.get('api_key')
 
-    phone = data.get('to') or data.get('phone') or data.get('number')
-    message = None
-    
-    if 'msg' in data:
-        raw_msg = data['msg']
-        if isinstance(raw_msg, str) and raw_msg.startswith('{') and 'msg' in raw_msg:
-            try:
-                parsed_dict = ast.literal_eval(raw_msg)
-                if isinstance(parsed_dict, dict) and 'msg' in parsed_dict:
-                    message = parsed_dict['msg']
-            except Exception:
-                pass
-        if not message:
-            message = str(raw_msg)
+        if configured_key and not session.get('logged_in'):
+            if provided_key != configured_key:
+                log_sms('UNBEKANNT', 'Eingehender Webhook', 'WEBHOOK', 'FAILED', 'Ungültiger oder fehlender API-Key')
+                return jsonify({'status': 'error', 'message': 'Ungueltiger oder fehlender API-Key'}), 401
 
-    if not message and 'monitor' in data and isinstance(data['monitor'], dict):
-        monitor_name = data['monitor'].get('name', 'Dienst')
-        status = "DOWN ??" if data.get('heartbeat', {}).get('status') == 0 else "UP ??"
-        msg_text = data.get('heartbeat', {}).get('msg', '')
-        message = f"Uptime Kuma: {monitor_name} ist {status}. ({msg_text})"
+        # Fallback falls kein JSON gesendet wurde sondern Raw Data / Plain Text (z.B. von Shoutrr)
+        if not data:
+            raw_text = request.get_data(as_text=True)
+            if raw_text and raw_text.strip():
+                final_message = raw_text.strip()
+                phone = request.args.get('to') or request.args.get('phone')
+                success, msg = dispatch_sms(phone, final_message, 'WEBHOOK')
+                return jsonify({'status': 'success' if success else 'error', 'message': msg}), 200 if success else 500
 
-    if not message:
-        message = data.get('text') or data.get('summary') or data.get('description') or str(data)
+        phone = data.get('to') or data.get('phone') or data.get('number')
+        body, headers = parse_universal_payload(data)
 
-    success, msg = dispatch_sms(phone, message, 'WEBHOOK')
-    return jsonify({'status': 'success' if success else 'error', 'message': msg}), 200 if success else 500
+        if 'monitor' in data and isinstance(data['monitor'], dict) and 'heartbeat' in data:
+            monitor_name = data['monitor'].get('name', 'Dienst')
+            status = "DOWN" if data.get('heartbeat', {}).get('status') == 0 else "UP"
+            msg_text = data.get('heartbeat', {}).get('msg', '')
+            final_message = f"[UPTIME KUMA - {monitor_name}] Status: {status} ({msg_text})"
+        else:
+            if headers and not body.startswith('['):
+                prefix = " - ".join([h.upper() if len(h) <= 8 else h for h in headers])
+                final_message = f"[{prefix}] {body}"
+            else:
+                final_message = body
 
-# --- ABGESICHERTER SMTP SERVER HANDLER (MIT AUTH) ---
+        success, msg = dispatch_sms(phone, final_message, 'WEBHOOK')
+        return jsonify({'status': 'success' if success else 'error', 'message': msg}), 200 if success else 500
+
+    except Exception as e:
+        err_str = f"Webhook Error: {str(e)}"
+        log_sms('UNBEKANNT', 'Webhook Verarbeitung', 'WEBHOOK', 'FAILED', err_str)
+        return jsonify({'status': 'error', 'message': err_str}), 500
+
 class Authenticator:
     def __call__(self, mechanism, login, password):
         s = get_settings()
         api_key = s.get('api_key')
         web_pass = s.get('web_password')
 
-        # Akzeptiert als Passwort entweder den konfigurierten API-Key oder das Web-Passwort
         if password in [api_key, web_pass] and password != '':
             return AuthResult(success=True)
         return AuthResult(success=False, handled=True)
 
 class SMTPSMSHandler:
     async def handle_DATA(self, server, session, envelope):
-        msg = message_from_bytes(envelope.content)
-        body = ""
-        if msg.is_multipart():
-            for part in msg.walk():
-                if part.get_content_type() == 'text/plain' and 'attachment' not in str(part.get('Content-Disposition')):
-                    body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
-                    break
-        else:
-            body = msg.get_payload(decode=True).decode('utf-8', errors='ignore')
+        try:
+            msg = message_from_bytes(envelope.content)
+            body = ""
+            if msg.is_multipart():
+                for part in msg.walk():
+                    if part.get_content_type() == 'text/plain' and 'attachment' not in str(part.get('Content-Disposition')):
+                        body = part.get_payload(decode=True).decode('utf-8', errors='ignore')
+                        break
+            else:
+                body = msg.get_payload(decode=True).decode('utf-8', errors='ignore')
 
-        if not body.strip():
-            body = msg.get('Subject', '[Kein Text]')
+            if not body.strip():
+                body = msg.get('Subject', '[Kein Text]')
 
-        for recipient in envelope.rcpt_tos:
-            phone_part = recipient.split('@')[0]
-            phone = phone_part if phone_part.replace('+', '').isdigit() else None
-            dispatch_sms(phone, body.strip(), 'SMTP')
+            for recipient in envelope.rcpt_tos:
+                phone_part = recipient.split('@')[0]
+                phone = phone_part if phone_part.replace('+', '').isdigit() else None
+                dispatch_sms(phone, body.strip(), 'SMTP')
 
-        return '250 OK - SMS weitergeleitet'
+            return '250 OK - SMS weitergeleitet'
+        except Exception as e:
+            log_sms('UNBEKANNT', 'SMTP Nachricht', 'SMTP', 'FAILED', f"SMTP Error: {str(e)}")
+            return '554 Internal Error'
 
 def run_smtp_server():
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     
-    # SMTP-Authentifizierung aktivieren
     handler = SMTPSMSHandler()
     controller = Controller(
         handler, 
@@ -246,6 +310,5 @@ def run_smtp_server():
     loop.run_forever()
 
 if __name__ == '__main__':
-    threading.Thread(target=signal_poller_thread, daemon=True).start()
     threading.Thread(target=run_smtp_server, daemon=True).start()
     app.run(host='0.0.0.0', port=WEB_PORT)
