@@ -22,6 +22,7 @@ RUN useradd --system --uid 1000 --no-create-home --shell /usr/sbin/nologin gatew
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY app.py database.py huawei_client.py ./
 COPY templates ./templates
+COPY static ./static
 
 # 5000: Web-UI/API, 1025: SMTP
 EXPOSE 5000 1025

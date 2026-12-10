@@ -24,7 +24,7 @@ logger = logging.getLogger('sms-gateway')
 # aiosmtpd protokolliert sonst jeden SMTP-Befehl
 logging.getLogger('mail.log').setLevel(logging.WARNING)
 
-from database import (get_logs, get_settings, init_db, insecure_defaults, log_sms,  # noqa: E402
+from database import (get_logs, get_settings, get_stats, init_db, insecure_defaults, log_sms,  # noqa: E402
                       save_setting, verify_web_password)
 from huawei_client import HuaweiGateway  # noqa: E402
 
@@ -371,7 +371,14 @@ def api_settings():
         'default_phone': settings.get('default_phone'),
         'api_key': settings.get('api_key'),
         'insecure_defaults': insecure_defaults(settings),
+        'max_sms_length': MAX_SMS_LENGTH,
     }), 200
+
+
+@app.route('/api/v1/stats', methods=['GET'])
+@login_required
+def api_stats():
+    return jsonify(get_stats()), 200
 
 
 @app.route('/api/v1/logs', methods=['GET'])

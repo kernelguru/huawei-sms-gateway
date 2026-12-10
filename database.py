@@ -173,3 +173,25 @@ def get_logs(limit=20):
     rows = cursor.fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+
+def get_stats():
+    """Kennzahlen fuer das Dashboard: Versand der letzten 24 Stunden und letzte SMS."""
+    since = (datetime.now() - timedelta(hours=24)).strftime(TIMESTAMP_FORMAT)
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT
+            SUM(CASE WHEN status = 'SENT' THEN 1 ELSE 0 END) AS sent_24h,
+            SUM(CASE WHEN status != 'SENT' THEN 1 ELSE 0 END) AS failed_24h
+        FROM sms_logs WHERE timestamp >= ?
+    ''', (since,))
+    row = cursor.fetchone()
+    cursor.execute("SELECT timestamp FROM sms_logs WHERE status = 'SENT' ORDER BY id DESC LIMIT 1")
+    last = cursor.fetchone()
+    conn.close()
+    return {
+        'sent_24h': row['sent_24h'] or 0,
+        'failed_24h': row['failed_24h'] or 0,
+        'last_sent_at': last['timestamp'] if last else None,
+    }
