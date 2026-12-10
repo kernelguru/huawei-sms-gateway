@@ -38,9 +38,12 @@ def init_db():
         )
     ''')
     
-    # Migration: Spalte error_details nachpflegen, falls eine alte DB gemountet ist
+    # Migration aelterer Datenbanken (gemountetes Volume aus frueheren Versionen)
     cursor.execute("PRAGMA table_info(sms_logs)")
     columns = [column[1] for column in cursor.fetchall()]
+    # Fruehere Versionen nannten die Empfaenger-Spalte 'recipient'
+    if 'recipient' in columns and 'phone' not in columns:
+        cursor.execute("ALTER TABLE sms_logs RENAME COLUMN recipient TO phone")
     if 'error_details' not in columns:
         cursor.execute("ALTER TABLE sms_logs ADD COLUMN error_details TEXT")
 

@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 import os
 import ast
+import hmac
+import logging
 import time
 import asyncio
 import threading
@@ -12,6 +14,14 @@ from database import init_db, get_settings, save_setting, log_sms, get_logs
 from huawei_client import HuaweiGateway
 from aiosmtpd.controller import Controller
 from aiosmtpd.smtp import AuthResult
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+logger = logging.getLogger('sms-gateway')
+# aiosmtpd protokolliert sonst jeden SMTP-Befehl
+logging.getLogger('mail.log').setLevel(logging.WARNING)
+
+# Felder, die nie in den SMS-Text gelangen duerfen (Zugangsdaten bzw. Steuerfelder)
+WEBHOOK_CONTROL_KEYS = {'api_key', 'apikey', 'token', 'password', 'to', 'phone', 'number'}
 
 init_db()
 app = Flask(__name__)
@@ -30,6 +40,13 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+def api_key_valid(provided_key, configured_key):
+    if not configured_key:
+        return True
+    if not isinstance(provided_key, str):
+        return False
+    return hmac.compare_digest(provided_key.encode('utf-8'), configured_key.encode('utf-8'))
+
 def dispatch_sms(phone, message, source):
     settings = get_settings()
     url = settings.get('router_url')
@@ -45,12 +62,14 @@ def dispatch_sms(phone, message, source):
 
     try:
         # 1. Sendeversuch
-        success, msg = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
-        
-        # 2. Automatischer Retry bei Fehlern
-        if not success:
+        success, msg, retryable = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
+
+        # 2. Erneuter Versuch nur, wenn der Sendebefehl das Modem nie erreicht hat
+        #    (Verbindungs-/Login-Fehler). Sonst droht eine doppelte SMS.
+        if not success and retryable:
+            logger.warning("SMS-Versand: Verbindung zum Modem fehlgeschlagen, neuer Versuch in 3 s (%s)", msg)
             time.sleep(3)
-            success, msg = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
+            success, msg, _ = HuaweiGateway.send_sms(url, user, pwd, target_phone, message)
 
         error_detail = None if success else (msg or "Unbekannter Modem-Fehler")
         log_sms(target_phone, message, source, 'SENT' if success else 'FAILED', error_detail)
@@ -70,6 +89,9 @@ def parse_universal_payload(data):
             except Exception:
                 pass
         return data_str, []
+
+    if isinstance(data, dict):
+        data = {k: v for k, v in data.items() if str(k).lower() not in WEBHOOK_CONTROL_KEYS}
 
     if not isinstance(data, dict):
         if isinstance(data, list):
@@ -188,8 +210,8 @@ def api_send_sms():
         pass
     else:
         provided_key = request.headers.get('X-API-Key') or data.get('api_key') or request.args.get('api_key')
-        if configured_key and provided_key != configured_key:
-            log_sms('UNBEKANNT', 'Manuelle SMS via API', 'API', 'FAILED', 'Ungültiger oder fehlender API-Key')
+        if not api_key_valid(provided_key, configured_key):
+            logger.warning("API: ungueltiger oder fehlender API-Key von %s", request.remote_addr)
             return jsonify({'status': 'error', 'message': 'Ungueltiger oder fehlender API-Key'}), 401
 
     phone = data.get('to')
@@ -220,9 +242,9 @@ def api_webhook():
         if not provided_key and isinstance(data, dict):
             provided_key = data.get('api_key')
 
-        if configured_key and not session.get('logged_in'):
-            if provided_key != configured_key:
-                log_sms('UNBEKANNT', 'Eingehender Webhook', 'WEBHOOK', 'FAILED', 'Ungültiger oder fehlender API-Key')
+        if not session.get('logged_in'):
+            if not api_key_valid(provided_key, configured_key):
+                logger.warning("Webhook: ungueltiger oder fehlender API-Key von %s", request.remote_addr)
                 return jsonify({'status': 'error', 'message': 'Ungueltiger oder fehlender API-Key'}), 401
 
         # Fallback falls kein JSON gesendet wurde sondern Raw Data / Plain Text (z.B. von Shoutrr)
@@ -233,6 +255,9 @@ def api_webhook():
                 phone = request.args.get('to') or request.args.get('phone')
                 success, msg = dispatch_sms(phone, final_message, 'WEBHOOK')
                 return jsonify({'status': 'success' if success else 'error', 'message': msg}), 200 if success else 500
+
+        if not isinstance(data, dict):
+            data = {'message': data}
 
         phone = data.get('to') or data.get('phone') or data.get('number')
         body, headers = parse_universal_payload(data)
@@ -258,14 +283,21 @@ def api_webhook():
         return jsonify({'status': 'error', 'message': err_str}), 500
 
 class Authenticator:
-    def __call__(self, mechanism, login, password):
-        s = get_settings()
-        api_key = s.get('api_key')
-        web_pass = s.get('web_password')
+    # aiosmtpd >= 1.3 ruft den Authenticator mit (server, session, envelope, mechanism, auth_data) auf.
+    # Bei PLAIN/LOGIN ist auth_data ein LoginPassword-Tupel mit bytes-Werten.
+    def __call__(self, server, session, envelope, mechanism, auth_data):
+        fail = AuthResult(success=False, handled=False)
+        password = getattr(auth_data, 'password', None)
+        if not isinstance(password, (bytes, bytearray)) or not password:
+            return fail
 
-        if password in [api_key, web_pass] and password != '':
-            return AuthResult(success=True)
-        return AuthResult(success=False, handled=True)
+        s = get_settings()
+        for candidate in (s.get('api_key'), s.get('web_password')):
+            if candidate and hmac.compare_digest(password, candidate.encode('utf-8')):
+                return AuthResult(success=True, auth_data=auth_data)
+
+        logger.warning("SMTP: fehlgeschlagene Anmeldung (%s) von %s", mechanism, session.peer)
+        return fail
 
 class SMTPSMSHandler:
     async def handle_DATA(self, server, session, envelope):

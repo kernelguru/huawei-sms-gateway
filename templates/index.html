@@ -179,6 +179,13 @@ Empfänger: +491701234567@sms.local</pre>
     </div>
 
     <script>
+        // HTML-Sonderzeichen maskieren (Schutz vor XSS durch Webhook-/SMTP-Inhalte)
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+        }
+
         // Sichere Tab-Umschaltung
         function switchTab(evt, tabId) {
             evt.preventDefault();
@@ -217,7 +224,7 @@ Empfänger: +491701234567@sms.local</pre>
                     document.getElementById('message').value = '';
                     loadLogs();
                 } else {
-                    statusDiv.innerHTML = `<div class="alert alert-danger py-2 small">Fehler: ${data.message}</div>`;
+                    statusDiv.innerHTML = `<div class="alert alert-danger py-2 small">Fehler: ${esc(data.message)}</div>`;
                     loadLogs();
                 }
             } catch (err) {
@@ -291,14 +298,14 @@ Empfänger: +491701234567@sms.local</pre>
 
                 logs.forEach(log => {
                     const badge = log.status === 'SENT' ? 'bg-success' : 'bg-danger';
-                    const errTxt = log.error_details ? `<span class="err-detail"><i class="fa-solid fa-circle-exclamation me-1"></i>${log.error_details}</span>` : '';
+                    const errTxt = log.error_details ? `<span class="err-detail"><i class="fa-solid fa-circle-exclamation me-1"></i>${esc(log.error_details)}</span>` : '';
                     tbody.innerHTML += `
                         <tr>
-                            <td><small class="text-muted">${log.timestamp}</small></td>
-                            <td><span class="badge bg-secondary">${log.source}</span></td>
-                            <td><code>${log.phone}</code></td>
-                            <td>${log.message}${errTxt}</td>
-                            <td><span class="badge ${badge}">${log.status}</span></td>
+                            <td><small class="text-muted">${esc(log.timestamp)}</small></td>
+                            <td><span class="badge bg-secondary">${esc(log.source)}</span></td>
+                            <td><code>${esc(log.phone)}</code></td>
+                            <td>${esc(log.message)}${errTxt}</td>
+                            <td><span class="badge ${badge}">${esc(log.status)}</span></td>
                         </tr>
                     `;
                 });
