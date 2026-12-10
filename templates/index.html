@@ -37,6 +37,12 @@
             <a href="/logout" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-right-from-bracket me-1"></i> Abmelden</a>
         </div>
 
+        <!-- Warnung bei oeffentlich bekannten Standard-Zugangsdaten -->
+        <div id="insecureDefaults" class="alert alert-danger small d-none">
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>
+            <span id="insecureDefaultsText"></span>
+        </div>
+
         <div class="row g-4">
             
             <!-- Linke Spalte: SMS Senden & Einstellungen -->
@@ -95,7 +101,7 @@
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label text-muted small">Web-Passwort</label>
-                                    <input type="password" id="cfg_web_password" class="form-control form-control-sm" placeholder="Neues Passwort">
+                                    <input type="password" id="cfg_web_password" class="form-control form-control-sm" placeholder="Neues Passwort (min. 8 Zeichen)">
                                 </div>
                             </div>
                             <button type="submit" class="btn btn-outline-warning btn-sm w-100"><i class="fa-solid fa-floppy-disk me-1"></i> Einstellungen Speichern</button>
@@ -125,6 +131,7 @@
                             <div class="tab-pane active" id="webhookTab">
                                 <p class="small text-muted mb-1">Universeller Webhook für Uptime Kuma, Beszel & Co.:</p>
                                 <pre>HTTP POST http://SERVER_IP:5000/api/v1/webhook?api_key=DEIN_KEY</pre>
+                                <p class="small text-muted mb-0">Wenn möglich den Key als Header <code>X-API-Key</code> senden statt in der URL (landet sonst in Proxy-Logs).</p>
                             </div>
                             <div class="tab-pane" id="smtpTab">
                                 <p class="small text-muted mb-1">Integrierter SMTP-Server für E-Mail-Alarmierung:</p>
@@ -138,7 +145,8 @@ Empfänger: +491701234567@sms.local</pre>
                             </div>
                             <div class="tab-pane" id="curlTab">
                                 <p class="small text-muted mb-1">Direkter Aufruf via cURL mit JSON-Body:</p>
-                                <pre>curl -X POST "http://SERVER_IP:5000/api/v1/webhook?api_key=KEY" \
+                                <pre>curl -X POST "http://SERVER_IP:5000/api/v1/webhook" \
+  -H "X-API-Key: KEY" \
   -H "Content-Type: application/json" \
   -d '{"title":"Alert","message":"Achtung Systemfehler"}'</pre>
                             </div>
@@ -232,6 +240,19 @@ Empfänger: +491701234567@sms.local</pre>
             }
         });
 
+        function showInsecureDefaults(items) {
+            const box = document.getElementById('insecureDefaults');
+            const names = { web_password: 'das Web-Passwort', api_key: 'der API-Key' };
+            if (items.length === 0) {
+                box.classList.add('d-none');
+                return;
+            }
+            document.getElementById('insecureDefaultsText').textContent =
+                'Unsicher: ' + items.map(i => names[i] || i).join(' und ') +
+                ' entspricht noch dem öffentlich bekannten Standardwert. Bitte unten ändern.';
+            box.classList.remove('d-none');
+        }
+
         // Einstellungen Laden & Speichern
         async function loadSettings() {
             try {
@@ -242,6 +263,7 @@ Empfänger: +491701234567@sms.local</pre>
                     document.getElementById('cfg_router_user').value = data.router_user || '';
                     document.getElementById('cfg_default_phone').value = data.default_phone || '';
                     document.getElementById('cfg_api_key').value = data.api_key || '';
+                    showInsecureDefaults(data.insecure_defaults || []);
                 }
             } catch (err) {
                 console.error("Fehler beim Laden der Einstellungen", err);
@@ -271,12 +293,14 @@ Empfänger: +491701234567@sms.local</pre>
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(payload)
                 });
+                const data = await res.json().catch(() => ({}));
                 if (res.ok) {
                     statusDiv.innerHTML = '<div class="alert alert-success py-1 small">Einstellungen erfolgreich gespeichert!</div>';
                     document.getElementById('cfg_router_password').value = '';
                     document.getElementById('cfg_web_password').value = '';
+                    loadSettings();
                 } else {
-                    statusDiv.innerHTML = '<div class="alert alert-danger py-1 small">Fehler beim Speichern.</div>';
+                    statusDiv.innerHTML = `<div class="alert alert-danger py-1 small">Fehler beim Speichern: ${esc(data.message || res.status)}</div>`;
                 }
             } catch (err) {
                 statusDiv.innerHTML = '<div class="alert alert-danger py-1 small">Netzwerkfehler.</div>';
