@@ -64,6 +64,14 @@ curl -X POST http://SERVER_IP:5000/api/v1/webhook \
 - Empfänger optional über `to`, `phone` oder `number` (im Body) bzw. `?to=` (URL).
 - Reiner Text (kein JSON) wird direkt als SMS verschickt.
 
+### Apprise
+
+```
+json://SERVER_IP:5000/api/v1/webhook?+X-API-Key=DEIN_KEY
+```
+
+Das `+` vor `X-API-Key` lässt Apprise den Key als HTTP-Header senden (bei HTTPS: `jsons://`). Ein normales `?api_key=` gibt Apprise bei `json://` nicht an den Server weiter, der Aufruf wird dann mit 401 abgelehnt.
+
 ### SMTP
 
 | Einstellung | Wert |

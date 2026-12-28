@@ -134,7 +134,11 @@
                             <h2 class="card-title"><svg class="icon"><use href="#i-bell"/></svg> Apprise</h2>
                         </div>
                         <div class="card-body">
-                            <div class="code"><pre data-template="{json_origin}/api/v1/webhook?api_key=DEIN_API_KEY"></pre><button class="icon-btn" data-copy title="Kopieren" aria-label="Kopieren"><svg class="icon icon-sm"><use href="#i-copy"/></svg></button></div>
+                            <div class="code"><pre data-template="{json_origin}/api/v1/webhook?+X-API-Key=DEIN_API_KEY"></pre><button class="icon-btn" data-copy title="Kopieren" aria-label="Kopieren"><svg class="icon icon-sm"><use href="#i-copy"/></svg></button></div>
+                            <ul class="steps">
+                                <li>Das <code>+</code> vor <code>X-API-Key</code> ist wichtig: Apprise schickt den Key damit als HTTP-Header.</li>
+                                <li>Ein normales <code>?api_key=</code> reicht Apprise nicht weiter – das Gateway antwortet dann mit „ungültiger API-Key“.</li>
+                            </ul>
                         </div>
                     </div>
                 </div>
